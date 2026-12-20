@@ -201,9 +201,10 @@ def find_or_create_google_calendars(service: Resource, timezone: str):
 def create_cal(schedule_data: list, cal_service: Resource | None, fatales_names: set = set()) -> tuple[Calendar, BatchHttpRequest]:
     global GENERAL_CAL_ID
     global FATALES_CAL_ID
+    global EVENT_TIMEZONE
 
     logging.debug("Starting to process events...")
-    last_updated = datetime.now(pytz.timezone('US/Eastern'))
+    last_updated = datetime.now(pytz.timezone(EVENT_TIMEZONE))
 
     # if any fatales_names are provided, then filter schedule for Fatales
     filter_for_fatales = True if fatales_names else False
@@ -239,7 +240,7 @@ def create_cal(schedule_data: list, cal_service: Resource | None, fatales_names:
     logging.debug("Starting to create calendar object...")
     logging.debug("Fetching")
     calendar = Calendar()
-    gcal_batch = cal_service.new_batch_http_request()
+    gcal_batch = cal_service.new_batch_http_request() if cal_service else None
 
     for run in all_runs:
         gcal_event = {
@@ -261,12 +262,16 @@ def create_cal(schedule_data: list, cal_service: Resource | None, fatales_names:
         if filter_for_fatales:
             fatales = [runner.Name for runner in run.Runners if runner.isFatale]
             hasNonFataleRunners = len(all_runners) > len(fatales)
-            runner_str = """{}{}""".format(' & '.join(fatales), ' & more' if hasNonFataleRunners else '')
+            runner_str_summary = """{}{}""".format(' & '.join(fatales), ' & more' if hasNonFataleRunners else '')
         else:
-            runner_str = """{}""".format(', '.join(all_runners))
-        description = """Runner{}: {}\nGame: {}\nCategory: {}\nConsole: {}\n\nFull schedule: {}""".format('s' if len(all_runners) > 1 else '', ', '.join(all_runners), run.Game, run.category, run.console, GDQ_EVENT_URL)
-        description += f"\n\nLast updated (in ET): {last_updated.strftime('%Y-%m-%d %H:%M:%S')}"
-        summary = '{} with {}'.format(run.Game, runner_str)
+            runner_str_summary = """{}""".format(', '.join(all_runners))
+        description = f"Last updated (ET): {last_updated.strftime('%Y-%m-%d %H:%M:%S')}"
+        summary = '{} with {}'.format(
+            run.Game.replace(", ", "，"),
+            runner_str_summary
+        )
+        # note: the above contains a workaround for escape/parsing issues involving comma character: ","
+        # note: gcal import is truncating descriptions to ~59 characters (in practice). reducing text in description accordingly
 
         start_dt = datetime.fromisoformat(run.startTime)
         start_dt = start_dt.astimezone(pytz.utc)
@@ -280,6 +285,8 @@ def create_cal(schedule_data: list, cal_service: Resource | None, fatales_names:
         event.add('dtstamp', datetime.now(pytz.utc))
         event.add('uid', icalUid)
 
+        calendar.add_component(event)
+        
         if ENABLE_GCAL:
             gcal_event['summary'] = summary
             gcal_event['description'] = description
@@ -287,17 +294,16 @@ def create_cal(schedule_data: list, cal_service: Resource | None, fatales_names:
             gcal_event['end']['dateTime'] = run.endTime
             gcal_event['id'] = eventId
 
-        calendar.add_component(event)
-        if eventId in event_ids:
-            # If pre-existing event, use `update()` instead of `insert()` to update the event.
-            # Note that we don't check if the event is the exact same content-wise, so we always update
-            # even if nothing has changed.
-            # While we could also use `patch()`, the google API documentation recommends using `get()` + `update()` instead,
-            # as `patch()` consumes 3 quota units, vs just 2 for the get+update.
-            # `patch()` would allow us to only send partial updates of changed events, though.
-            gcal_batch.add(cal_service.events().update(calendarId=cal_id, eventId=eventId, body=gcal_event))
-        else:
-            gcal_batch.add(cal_service.events().insert(calendarId=cal_id, body=gcal_event))
+            if eventId in event_ids:
+                # If pre-existing event, use `update()` instead of `insert()` to update the event.
+                # Note that we don't check if the event is the exact same content-wise, so we always update
+                # even if nothing has changed.
+                # While we could also use `patch()`, the google API documentation recommends using `get()` + `update()` instead,
+                # as `patch()` consumes 3 quota units, vs just 2 for the get+update.
+                # `patch()` would allow us to only send partial updates of changed events, though.
+                gcal_batch.add(cal_service.events().update(calendarId=cal_id, eventId=eventId, body=gcal_event))
+            else:
+                gcal_batch.add(cal_service.events().insert(calendarId=cal_id, body=gcal_event))
 
     return calendar, gcal_batch
 
