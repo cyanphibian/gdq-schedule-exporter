@@ -1,7 +1,9 @@
-# for privacy, ensure that the list of fatales names is never checked in.
-fatales_names.txt
+# ICS file creations -- specific to script run and changes frequently, don't check in
+*.ics
+# Event ID of interest -- changes frequently, don't check in
 id.txt
-# Google API auth credentials, definitely don't check these in!
+# Folks' names (for filtering) -- potentially sensitive, don't check in
+names/*.txt
+# Google API auth credentials -- highly sensitive, definitely don't check in!
 credentials.json
 token.json
-*.ics
