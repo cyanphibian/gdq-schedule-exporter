@@ -71,12 +71,12 @@ GOOGLE_SCOPES = [
 
 # event globals — update with each event
 # note for names files: no public list — this needs to be ~manually updated~ to include folks in the event
-ASA_NAMES_FILE = 'asa_names.txt'
-BAF_NAMES_FILE = 'baf_names.txt'
-FATALES_NAMES_FILE = 'fatales_names.txt'
-GDQUEER_NAMES_FILE = 'gdqueer_names.txt'
-LHS_NAMES_FILE = 'lhs_names.txt'
-HOTFIX_NAMES_FILE = 'hotfix_names.txt'
+ASA_NAMES_FILE = 'names/asa.txt'
+BAF_NAMES_FILE = 'names/baf.txt'
+FF_NAMES_FILE = 'names/ff.txt'
+GDQUEER_NAMES_FILE = 'names/gdqueer.txt'
+LHS_NAMES_FILE = 'names/lhs.txt'
+HOTFIX_NAMES_FILE = 'names/hotfix.txt'
 
 # Templates
 # general event info
@@ -100,12 +100,12 @@ FULL_GCAL_NAME: str = ""
 global FULL_GCAL_EVENTS
 FULL_GCAL_EVENTS: list[EventResource] = []
 # Fatales cal
-global ENABLE_FATALES_ONLY_CAL
-ENABLE_FATALES_ONLY_CAL: bool = False
-global FATALES_GCAL_ID
-FATALES_GCAL_ID: str = ""
-global FATALES_GCAL_EVENTS
-FATALES_GCAL_EVENTS: list[EventResource] = []
+global ENABLE_FF_ONLY_CAL
+ENABLE_FF_ONLY_CAL: bool = False
+global FF_GCAL_ID
+FF_GCAL_ID: str = ""
+global FF_GCAL_EVENTS
+FF_GCAL_EVENTS: list[EventResource] = []
 # GDQmmunity cal
 global ENABLE_GDQMMUNITY_ONLY_CAL
 ENABLE_GDQMMUNITY_ONLY_CAL: bool = False
@@ -118,17 +118,17 @@ global ENABLE_GCAL
 ENABLE_GCAL: bool = False
 
 # functions
-def read_file_as_list(file_name):
+def read_file_as_list(relative_file_path):
     script_dir = os.path.dirname(os.path.abspath(__file__))
-    file_path = os.path.join(script_dir, file_name) # assumes file is in same dir as script
+    file_path = os.path.join(script_dir, relative_file_path) # assumes file is in same dir as script
     try:
         with open(file_path, 'r') as file:
             return [line.strip() for line in file.readlines()]
     except FileNotFoundError:
-        logging.error(f"The file {file_name} was not found.")
+        logging.error(f"The file at {relative_file_path} was not found.")
         raise
     except Exception as e:
-        logging.error(f"Error reading the file {file_name}: {e}")
+        logging.error(f"Error reading the file at {relative_file_path}: {e}")
         raise
 
 def get_filter_names_set_lowered(names_filename) -> set:
@@ -183,8 +183,8 @@ def fetch_google_calendar(service: Resource, gcal_id: str, gcal_events: list[Eve
 def create_or_fetch_google_calendars(service: Resource, timezone: str):
     global FULL_GCAL_ID
     global FULL_GCAL_EVENTS
-    global FATALES_GCAL_ID
-    global FATALES_GCAL_EVENTS
+    global FF_GCAL_ID
+    global FF_GCAL_EVENTS
     global GDQMMUNITY_GCAL_ID
     global GDQMMUNITY_GCAL_NAME
 
@@ -195,9 +195,9 @@ def create_or_fetch_google_calendars(service: Resource, timezone: str):
             print(f"Found full event calendar: {entry['id']}")
             FULL_GCAL_ID = entry['id']
             continue
-        elif not FATALES_GCAL_ID and entry['summary'] == FATALES_GCAL_NAME:
+        elif not FF_GCAL_ID and entry['summary'] == FF_GCAL_NAME:
             print(f"Found Fatales Calendar: {entry['id']}")
-            FATALES_GCAL_ID = entry['id']
+            FF_GCAL_ID = entry['id']
             continue
         elif not GDQMMUNITY_GCAL_ID and entry['summary'] == GDQMMUNITY_GCAL_NAME:
             print(f"Found GDQmmunity Calendar: {entry['id']}")
@@ -214,11 +214,11 @@ def create_or_fetch_google_calendars(service: Resource, timezone: str):
             FULL_GCAL_EVENTS = fetch_google_calendar(service, FULL_GCAL_ID, FULL_GCAL_EVENTS)
 
     # Fatales gcal
-    if ENABLE_FATALES_ONLY_CAL:
-        if not FATALES_GCAL_ID:
-            FATALES_GCAL_ID = create_google_calendar(service, FATALES_GCAL_NAME)
+    if ENABLE_FF_ONLY_CAL:
+        if not FF_GCAL_ID:
+            FF_GCAL_ID = create_google_calendar(service, FF_GCAL_NAME)
         else:
-            FATALES_GCAL_EVENTS = fetch_google_calendar(service, FATALES_GCAL_ID, FATALES_GCAL_EVENTS)
+            FF_GCAL_EVENTS = fetch_google_calendar(service, FF_GCAL_ID, FF_GCAL_EVENTS)
 
     # GDQmmunity gcal
     if ENABLE_GDQMMUNITY_ONLY_CAL:
@@ -237,8 +237,8 @@ def build_cal_events(schedule_data: list, cal_service: Resource = None, run_filt
     existing_gcal_events = []
     match run_filter_type:
         case "FF":
-            gcal_id = FATALES_GCAL_ID
-            existing_gcal_events = FATALES_GCAL_EVENTS
+            gcal_id = FF_GCAL_ID
+            existing_gcal_events = FF_GCAL_EVENTS
         case "GDQmmunity":
             gcal_id = GDQMMUNITY_GCAL_ID
             existing_gcal_events = GDQMMUNITY_GCAL_EVENTS
@@ -278,6 +278,7 @@ def build_cal_events(schedule_data: list, cal_service: Resource = None, run_filt
     logging.debug("Starting to create calendar object...")
     calendar = Calendar()
 
+    gcal_batch = None
     if ENABLE_GCAL:
         gcal_batch = cal_service.new_batch_http_request()
         existing_gcal_event_ids = [e['id'] for e in existing_gcal_events]
@@ -409,8 +410,8 @@ def main():
     global GDQ_EVENT_URL
     global ENABLE_FULL_CAL
     global FULL_GCAL_NAME
-    global ENABLE_FATALES_ONLY_CAL
-    global FATALES_GCAL_NAME
+    global ENABLE_FF_ONLY_CAL
+    global FF_GCAL_NAME
     global ENABLE_GDQMMUNITY_ONLY_CAL
     global GDQMMUNITY_GCAL_NAME
     global ENABLE_GCAL
@@ -419,7 +420,7 @@ def main():
     configure_logging(args.loglevel)
 
     ENABLE_FULL_CAL = args.full_cal
-    ENABLE_FATALES_ONLY_CAL = args.fatales
+    ENABLE_FF_ONLY_CAL = args.fatales
     ENABLE_GDQMMUNITY_ONLY_CAL = args.gdqmmunity
     ENABLE_GCAL = args.gcal
     if not args.id:
@@ -440,7 +441,7 @@ def main():
         # TODO: same logic for other GDQmmunity events
         if event_name_words[1] == "Fatales":
             GDQ_EVENT_NAME = " ".join(event_name_words[:1])
-            ENABLE_FATALES_ONLY_CAL = False
+            ENABLE_FF_ONLY_CAL = False
         # GDQueer events, same as Fatales
         elif event_name_words[2] == "Queer":
             GDQ_EVENT_NAME = "GDQueer"
@@ -462,7 +463,7 @@ def main():
         # Set calendar names based on above
         general_cal_name_base = f'{GDQ_EVENT_NAME} {GDQ_EVENT_YEAR}'
         FULL_GCAL_NAME = f'{general_cal_name_base} Schedule'
-        FATALES_GCAL_NAME = f'{general_cal_name_base} - FF Runs'
+        FF_GCAL_NAME = f'{general_cal_name_base} - FF Runs'
         GDQMMUNITY_GCAL_NAME = f'{general_cal_name_base} - Community Runs'
 
         cal_service = None
@@ -479,9 +480,9 @@ def main():
                 logging.info("Creating Google Calendar calendar: full event schedule...")
                 gcal_event_batch.execute()
 
-        if ENABLE_FATALES_ONLY_CAL:
+        if ENABLE_FF_ONLY_CAL:
             logging.info("Starting ICS creation: Fatales runs...")
-            fatales_names = get_filter_names_set_lowered(FATALES_NAMES_FILE)
+            fatales_names = get_filter_names_set_lowered(FF_NAMES_FILE)
             fatales_event_cal, fatales_gcal_event_batch = build_cal_events(schedule_data, cal_service, "FF", fatales_names)
             create_ics_file(fatales_event_cal, "-fatales")
             if ENABLE_GCAL:
@@ -493,7 +494,7 @@ def main():
             # collect all GDQmmunity names for filtering
             asa_names = get_filter_names_set_lowered(ASA_NAMES_FILE)
             baf_names = get_filter_names_set_lowered(BAF_NAMES_FILE)
-            fatales_names = get_filter_names_set_lowered(FATALES_NAMES_FILE)
+            fatales_names = get_filter_names_set_lowered(FF_NAMES_FILE)
             gdqueer_names = get_filter_names_set_lowered(GDQUEER_NAMES_FILE)
             lhs_names = get_filter_names_set_lowered(LHS_NAMES_FILE)
             hotfix_names = get_filter_names_set_lowered(HOTFIX_NAMES_FILE)

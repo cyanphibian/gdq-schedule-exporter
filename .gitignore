@@ -4,7 +4,6 @@
 id.txt
 # Folks' names (for filtering) -- potentially sensitive, don't check in
 # *names.txt # TODO: return in subsequent push
-fatales_names.txt
 # Google API auth credentials -- highly sensitive, definitely don't check in!
 credentials.json
 token.json
