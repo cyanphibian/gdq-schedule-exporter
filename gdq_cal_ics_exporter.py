@@ -186,7 +186,7 @@ def create_or_fetch_google_calendars(service: Resource, timezone: str):
     global FF_GCAL_ID
     global FF_GCAL_EVENTS
     global GDQMMUNITY_GCAL_ID
-    global GDQMMUNITY_GCAL_NAME
+    global GDQMMUNITY_GCAL_EVENTS
 
     page_token = None
     cal_list = service.calendarList().list(pageToken=page_token).execute()
@@ -477,7 +477,7 @@ def main():
             event_cal, gcal_event_batch = build_cal_events(schedule_data, cal_service)
             create_ics_file(event_cal)
             if ENABLE_GCAL:
-                logging.info("Creating Google Calendar calendar: full event schedule...")
+                logging.info("Updating Google Calendar calendar: full event schedule...")
                 gcal_event_batch.execute()
 
         if ENABLE_FF_ONLY_CAL:
@@ -486,7 +486,7 @@ def main():
             fatales_event_cal, fatales_gcal_event_batch = build_cal_events(schedule_data, cal_service, "FF", fatales_names)
             create_ics_file(fatales_event_cal, "-fatales")
             if ENABLE_GCAL:
-                logging.info("Creating Google Calendar calendar: Fatales runs...")
+                logging.info("Updating Google Calendar calendar: Fatales runs...")
                 fatales_gcal_event_batch.execute()
         
         if ENABLE_GDQMMUNITY_ONLY_CAL:
@@ -507,7 +507,7 @@ def main():
             gdqmmunity_event_cal, gdqmmunity_gcal_event_batch = build_cal_events(schedule_data, cal_service, "GDQmmunity", all_filter_names)
             create_ics_file(gdqmmunity_event_cal, "-gdqmmunity")
             if ENABLE_GCAL:
-                logging.info("Creating Google Calendar calendar: GDQmmunity runs...")
+                logging.info("Updating Google Calendar calendar: GDQmmunity runs...")
                 gdqmmunity_gcal_event_batch.execute()
 
     except Exception as e:
