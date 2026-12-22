@@ -3,7 +3,7 @@
 # Event ID of interest -- changes frequently, don't check in
 id.txt
 # Folks' names (for filtering) -- potentially sensitive, don't check in
-# *names.txt # TODO: return in subsequent push
+names/*.txt
 # Google API auth credentials -- highly sensitive, definitely don't check in!
 credentials.json
 token.json
