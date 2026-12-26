@@ -71,12 +71,12 @@ GOOGLE_SCOPES = [
 
 # event globals — update with each event
 # note for names files: no public list — this needs to be ~manually updated~ to include folks in the event
-ASA_NAMES_FILE = 'names/asa.txt'
-BAF_NAMES_FILE = 'names/baf.txt'
-FF_NAMES_FILE = 'names/ff.txt'
-GDQUEER_NAMES_FILE = 'names/gdqueer.txt'
-LHS_NAMES_FILE = 'names/lhs.txt'
-HOTFIX_NAMES_FILE = 'names/hotfix.txt'
+ASA_NAMES_FILE = 'asa.txt'
+BAF_NAMES_FILE = 'baf.txt'
+FF_NAMES_FILE = 'ff.txt'
+GDQUEER_NAMES_FILE = 'gdqueer.txt'
+LHS_NAMES_FILE = 'lhs.txt'
+HOTFIX_NAMES_FILE = 'hotfix.txt'
 
 # Templates
 # general event info
@@ -120,7 +120,7 @@ ENABLE_GCAL: bool = False
 # functions
 def read_file_as_list(relative_file_path):
     script_dir = os.path.dirname(os.path.abspath(__file__))
-    file_path = os.path.join(script_dir, relative_file_path) # assumes file is in same dir as script
+    file_path = os.path.join(script_dir, "names", relative_file_path) # assumes file is in same dir as script
     try:
         with open(file_path, 'r') as file:
             return [line.strip() for line in file.readlines()]
