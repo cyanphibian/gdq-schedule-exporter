@@ -99,6 +99,12 @@ global FULL_GCAL_NAME
 FULL_GCAL_NAME: str = ""
 global FULL_GCAL_EVENTS
 FULL_GCAL_EVENTS: list[EventResource] = []
+# GDQmmunity names for filter
+global FILTER_NAMES_BY_GDQMMUNITY
+FILTER_NAMES_BY_GDQMMUNITY: dict = {}
+# cal event name prefix map by GDQmmunity
+global EVENT_NAME_PREFIX_MAP
+EVENT_NAME_PREFIX_MAP: dict = {}
 # Fatales cal
 global ENABLE_FF_ONLY_CAL
 ENABLE_FF_ONLY_CAL: bool = False
@@ -229,19 +235,33 @@ def create_or_fetch_google_calendars(service: Resource, timezone: str):
 
     page_token = cal_list.get('nextPageToken')
 
-def build_cal_events(schedule_data: list, cal_service: Resource = None, run_filter_type: str = "", filter_names: set = set()) -> tuple[Calendar, BatchHttpRequest]:
-    # TODO IFF we want some sort of indicator of GDQmmunity per-run, need data object to find communities per runner
-    # filter_runner_names = defaultdict
+def build_cal_events(schedule_data: list, cal_service: Resource = None, run_filter_type: str = "") -> tuple[Calendar, BatchHttpRequest]:
     enable_filtering = True
     gcal_id = None
     existing_gcal_events = []
+    filter_gdqmmunities = []
+    filter_names = set()
     match run_filter_type:
         case "FF":
             gcal_id = FF_GCAL_ID
             existing_gcal_events = FF_GCAL_EVENTS
+            filter_gdqmmunities.append(run_filter_type)
+            filter_names = FILTER_NAMES_BY_GDQMMUNITY[run_filter_type]
         case "GDQmmunity":
             gcal_id = GDQMMUNITY_GCAL_ID
             existing_gcal_events = GDQMMUNITY_GCAL_EVENTS
+            # filter for all GDQmmunities
+            filter_gdqmmunities.append("ASA")
+            filter_gdqmmunities.append("BAF")
+            filter_gdqmmunities.append("FF")
+            filter_gdqmmunities.append("GDQueer")
+            filter_gdqmmunities.append("LHS")
+            filter_gdqmmunities.append("Hotfix")
+            filter_names = FILTER_NAMES_BY_GDQMMUNITY["ASA"].union(FILTER_NAMES_BY_GDQMMUNITY["BAF"]) \
+                                                            .union(FILTER_NAMES_BY_GDQMMUNITY["FF"]) \
+                                                            .union(FILTER_NAMES_BY_GDQMMUNITY["GDQueer"]) \
+                                                            .union(FILTER_NAMES_BY_GDQMMUNITY["LHS"]) \
+                                                            .union(FILTER_NAMES_BY_GDQMMUNITY["Hotfix"])
         case _:
             # run_filter_type is blank or invalid, do not filter schedule
             enable_filtering = False
@@ -290,15 +310,27 @@ def build_cal_events(schedule_data: list, cal_service: Resource = None, run_filt
         icalUid = '{}||{}||{}'.format(GDQ_EVENT_YEAR, GDQ_EVENT_NAME, run.id) # consistent uid required for updates
 
         all_runners = [runner.Name for runner in run.Runners]
+        eventNamePrefixList = []
 
         if enable_filtering:
             filteredRunners = [runner.Name for runner in run.Runners if runner.isFilteredRunner]
             hasFilterExcludedRunners = len(all_runners) > len(filteredRunners)
             runner_str_summary = """{}{}""".format('，'.join(filteredRunners), ' & more' if hasFilterExcludedRunners else '')
+
+            filteredRunnersSet = {runner.lower() for runner in filteredRunners}
+            for gdqmmunity in filter_gdqmmunities:
+                if FILTER_NAMES_BY_GDQMMUNITY[gdqmmunity].intersection(filteredRunnersSet):
+                    eventNamePrefixList.append(EVENT_NAME_PREFIX_MAP[gdqmmunity])
+                else:
+                    logging.debug(f"Debugging event prefix symbols... Filtering for community {gdqmmunity}")
+                    logging.debug(f"filteredRunners {filteredRunners}")
+                    logging.debug(f"fRS {filteredRunnersSet}")
+                    logging.debug(f"comm runners {FILTER_NAMES_BY_GDQMMUNITY[gdqmmunity]}")
         else:
             runner_str_summary = """{}""".format(', '.join(all_runners))
         description = f"Last updated (ET): {last_updated.strftime('%Y-%m-%d %H:%M:%S')}"
-        summary = '{} with {}'.format(
+        summary = "{}{} with {}".format(
+            "".join(eventNamePrefixList),
             run.Game.replace(", ", "，"),
             runner_str_summary
         )
@@ -418,6 +450,8 @@ def main():
     global GDQ_EVENT_NAME
     global GDQ_EVENT_YEAR
     global GDQ_EVENT_URL
+    global FILTER_NAMES_BY_GDQMMUNITY
+    global EVENT_NAME_PREFIX_MAP
     global ENABLE_FULL_CAL
     global FULL_GCAL_NAME
     global ENABLE_FF_ONLY_CAL
@@ -476,6 +510,22 @@ def main():
         FF_GCAL_NAME = f'{general_cal_name_base} - FF Runs'
         GDQMMUNITY_GCAL_NAME = f'{general_cal_name_base} - Community Runs'
 
+        FILTER_NAMES_BY_GDQMMUNITY["ASA"] = get_filter_names_set_lowered(ASA_NAMES_FILE)
+        FILTER_NAMES_BY_GDQMMUNITY["BAF"] = get_filter_names_set_lowered(BAF_NAMES_FILE)
+        FILTER_NAMES_BY_GDQMMUNITY["FF"] = get_filter_names_set_lowered(FF_NAMES_FILE)
+        FILTER_NAMES_BY_GDQMMUNITY["GDQueer"] = get_filter_names_set_lowered(GDQUEER_NAMES_FILE)
+        FILTER_NAMES_BY_GDQMMUNITY["LHS"] = get_filter_names_set_lowered(LHS_NAMES_FILE)
+        FILTER_NAMES_BY_GDQMMUNITY["Hotfix"] = get_filter_names_set_lowered(HOTFIX_NAMES_FILE)
+
+        EVENT_NAME_PREFIX_MAP = {
+            "ASA": "🔴",
+            "BAF": "💚",
+            "FF": "🟪",
+            "GDQueer": "🔆", # TODO: may change
+            "LHS": "🔶",
+            "Hotfix": "▶️",
+        }
+
         cal_service = None
         if ENABLE_GCAL:
             creds = google_login()
@@ -492,8 +542,7 @@ def main():
 
         if ENABLE_FF_ONLY_CAL:
             logging.info("Starting ICS creation: Fatales runs...")
-            fatales_names = get_filter_names_set_lowered(FF_NAMES_FILE)
-            fatales_event_cal, fatales_gcal_event_batch = build_cal_events(schedule_data, cal_service, "FF", fatales_names)
+            fatales_event_cal, fatales_gcal_event_batch = build_cal_events(schedule_data, cal_service, "FF")
             create_ics_file(fatales_event_cal, "-fatales")
             if ENABLE_GCAL:
                 logging.info("Updating Google Calendar calendar: Fatales runs...")
@@ -501,20 +550,7 @@ def main():
         
         if ENABLE_GDQMMUNITY_ONLY_CAL:
             logging.info("Starting ICS creation: GDQmmunity runs...")
-            # collect all GDQmmunity names for filtering
-            asa_names = get_filter_names_set_lowered(ASA_NAMES_FILE)
-            baf_names = get_filter_names_set_lowered(BAF_NAMES_FILE)
-            fatales_names = get_filter_names_set_lowered(FF_NAMES_FILE)
-            gdqueer_names = get_filter_names_set_lowered(GDQUEER_NAMES_FILE)
-            lhs_names = get_filter_names_set_lowered(LHS_NAMES_FILE)
-            hotfix_names = get_filter_names_set_lowered(HOTFIX_NAMES_FILE)
-            all_filter_names = asa_names.union(baf_names) \
-                                        .union(fatales_names) \
-                                        .union(gdqueer_names) \
-                                        .union(lhs_names) \
-                                        .union(hotfix_names)
-            # build calendar events
-            gdqmmunity_event_cal, gdqmmunity_gcal_event_batch = build_cal_events(schedule_data, cal_service, "GDQmmunity", all_filter_names)
+            gdqmmunity_event_cal, gdqmmunity_gcal_event_batch = build_cal_events(schedule_data, cal_service, "GDQmmunity")
             create_ics_file(gdqmmunity_event_cal, "-gdqmmunity")
             if ENABLE_GCAL:
                 logging.info("Updating Google Calendar calendar: GDQmmunity runs...")
