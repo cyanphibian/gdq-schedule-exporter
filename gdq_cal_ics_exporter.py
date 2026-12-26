@@ -281,7 +281,8 @@ def build_cal_events(schedule_data: list, cal_service: Resource = None, run_filt
     gcal_batch = None
     if ENABLE_GCAL:
         gcal_batch = cal_service.new_batch_http_request()
-        existing_gcal_event_ids = [e['id'] for e in existing_gcal_events]
+        existing_gcal_event_ids = {e['id'] for e in existing_gcal_events}
+        all_current_schedule_event_ids = set()
 
     for run in all_runs:
         event = Event()
@@ -293,7 +294,7 @@ def build_cal_events(schedule_data: list, cal_service: Resource = None, run_filt
         if enable_filtering:
             filteredRunners = [runner.Name for runner in run.Runners if runner.isFilteredRunner]
             hasFilterExcludedRunners = len(all_runners) > len(filteredRunners)
-            runner_str_summary = """{}{}""".format('， '.join(filteredRunners), ' & more' if hasFilterExcludedRunners else '')
+            runner_str_summary = """{}{}""".format('，'.join(filteredRunners), ' & more' if hasFilterExcludedRunners else '')
         else:
             runner_str_summary = """{}""".format(', '.join(all_runners))
         description = f"Last updated (ET): {last_updated.strftime('%Y-%m-%d %H:%M:%S')}"
@@ -330,6 +331,7 @@ def build_cal_events(schedule_data: list, cal_service: Resource = None, run_filt
             # Google Calendar API only allows event IDs in this character set.
             # Therefore, encode the icalUid with b32Hex to ensure they are identical
             eventId = base64.b32hexencode(bytes(icalUid, 'UTF-8')).decode('UTF-8').replace('=', '').lower()
+            all_current_schedule_event_ids.add(eventId)
 
             gcal_event['summary'] = summary
             gcal_event['description'] = description
@@ -347,6 +349,14 @@ def build_cal_events(schedule_data: list, cal_service: Resource = None, run_filt
                 gcal_batch.add(cal_service.events().update(calendarId=gcal_id, eventId=eventId, body=gcal_event))
             else:
                 gcal_batch.add(cal_service.events().insert(calendarId=gcal_id, body=gcal_event))
+
+    if ENABLE_GCAL:
+        # TODO: break into its own method
+        # find existing events in calendar but not in the current schedule (e.g., run removed from schedule)
+        deleted_event_ids = existing_gcal_event_ids.difference(all_current_schedule_event_ids)
+        # delete events outside of the current schedule
+        for event_id in deleted_event_ids:
+            gcal_batch.add(cal_service.events().delete(calendarId=gcal_id, eventId=event_id))
 
     return calendar, gcal_batch
 
